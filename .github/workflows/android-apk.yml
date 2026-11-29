@@ -48,6 +48,11 @@ jobs:
 
       - name: Install Android SDK components
         uses: android-actions/setup-android@v3
+        with:
+          # The action defaults to installing the removed legacy `tools` package.
+          # Install only platform-tools here; the exact platform/build-tools/NDK
+          # versions are installed explicitly in the next step.
+          packages: platform-tools
 
       - name: Install Android SDK packages
         run: |
