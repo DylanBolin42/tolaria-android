@@ -1,134 +1,42 @@
 # CI/CD Setup
 
-## GitHub Actions Workflow
+This repository now targets the Expo/React Native Android application only. Desktop Tauri build and release workflows have been removed.
 
-Il workflow `ci.yml` esegue i seguenti check automatici:
+## Workflows
 
-### 1. Tests
-- Frontend: `pnpm test`
-- Rust backend: `cargo test`
+### `android-apk.yml`
 
-### 2. Test Coverage
-- Frontend: vitest con coverage reporting
-- Upload automatico su Codecov dai report LCOV frontend + Rust
-- Threshold configurabile in `vitest.config.ts`
+Builds an `arm64-v8a` release APK on an x86_64 Ubuntu runner. It can be started manually from the Actions tab or triggered by pushing a `v*` tag. Each run:
 
-### 3. Code Health (CodeScene)
-- Delta analysis su ogni PR e su `workflow_dispatch`
-- Fail se il code health diminuisce
-- Richiede secrets configurati (vedi sotto)
+1. Installs Java, Node.js, pnpm, Android SDK, Build Tools, and NDK.
+2. Installs JavaScript dependencies with the pnpm 10 lockfile-compatible toolchain.
+3. Builds `apps/mobile/android` with Gradle.
+4. Creates an ephemeral self-signed keystore for the CI run.
+5. Verifies and uploads `tolaria-arm64.apk` as an Actions artifact.
+6. Publishes the APK and SHA-256 checksum to a GitHub Release for tag runs.
 
-### 4. Documentation Check
-- Verifica che se cambia codice in `src/` o `src-tauri/`, anche `docs/` viene aggiornato
-- **Warning only** — non blocca il merge, solo un reminder
-- Skip con `[skip docs]` nel commit message
-- Aggiorna docs solo se la modifica invalida architettura/astrazioni/design già documentati
+The CI keystore is intentionally temporary. APKs produced this way are suitable for sideloading and testing, but they are not Play Store production signing credentials. Set the optional `APK_KEYSTORE_PASSWORD` secret if a stable CI password is desired; otherwise the workflow uses an ephemeral default.
 
-### 5. Lint & Format
-- ESLint per frontend
-- Clippy + rustfmt per Rust
+### Other retained workflows
 
-## Setup Required
+- `auto-update-prs.yml` keeps pull-request branches current.
+- `deploy-docs.yml` and `deploy-stable-pages.yml` publish documentation and project pages.
 
-### CodeScene Secrets
-Aggiungi questi secrets nel repository GitHub (Settings → Secrets → Actions):
+These workflows do not build desktop applications.
 
-```
-CODESCENE_TOKEN=<your-codescene-pat>
-CODESCENE_PROJECT_ID=<your-project-id>
-```
-
-Il PAT di CodeScene è lo stesso che usi localmente (~/.codescene/token).
-Il project ID lo trovi nella dashboard CodeScene.
-
-### Codecov Setup
-- Installa/attiva il repo in Codecov una volta sola tramite GitHub App / import del repository.
-- Nessun `CODECOV_TOKEN` richiesto in GitHub Actions: `ci.yml` usa OIDC (`id-token: write` + `use_oidc: true`).
-- Il workflow carica `coverage/lcov.info` (Vitest) e `coverage/rust.lcov` (cargo-llvm-cov).
-- L'action Codecov resta con integrity validation attiva. Se Codecov ruota la chiave GPG del CLI, aggiorna il pin dell'action invece di usare `skip_validation`.
-
-### Telemetry Secrets For Release Builds
-Aggiungi anche questi secrets per i workflow `release.yml` e `release-stable.yml`:
-
-```
-VITE_SENTRY_DSN=<frontend sentry dsn>
-SENTRY_DSN=<same dsn for rust/native crash reporting>
-VITE_POSTHOG_KEY=<posthog project api key>
-VITE_POSTHOG_HOST=https://eu.i.posthog.com
-```
-
-Senza questi valori, i build distribuiti possono mantenere i toggle telemetry nelle Settings ma non inizializzare davvero PostHog/Sentry.
-
-### Windows Authenticode Secrets For Release Builds
-Windows alpha e stable release builds usano sempre le firme Tauri updater. Se i secret Authenticode sono presenti, il workflow firma anche gli installer Windows e verifica le firme; se mancano, emette un warning e pubblica gli artifact Windows senza Authenticode finche' il certificato non e' pronto.
-
-```
-WINDOWS_CODE_SIGNING_CERTIFICATE=<base64-encoded pfx>
-WINDOWS_CODE_SIGNING_CERTIFICATE_PASSWORD=<pfx password>
-```
-
-Opzionale:
-
-```
-WINDOWS_CODE_SIGNING_CERTIFICATE_THUMBPRINT=<expected thumbprint>
-WINDOWS_CODE_SIGNING_TIMESTAMP_URL=https://timestamp.digicert.com
-```
-
-Il certificato deve essere un certificato di code signing trusted; un certificato self-signed non e' adatto per i release artifact pubblici.
-
-### Coverage Thresholds
-Configura in `vitest.config.ts`:
-
-```typescript
-export default defineConfig({
-  test: {
-    coverage: {
-      lines: 80,
-      functions: 80,
-      branches: 80,
-      statements: 80,
-      // Fail CI se sotto threshold
-      thresholds: {
-        lines: 80,
-        functions: 80,
-        branches: 80,
-        statements: 80
-      }
-    }
-  }
-})
-```
-
-## Local Testing
-
-Prima di pushare, puoi testare localmente:
+## Local Android build
 
 ```bash
-# Run all tests
-pnpm test && cargo test
-
-# Check coverage
-pnpm test:coverage
-
-# Lint
-pnpm lint
-cargo clippy
-cargo fmt --check
-
-# CodeScene (local)
-codescene delta-analysis --base-revision origin/main
+pnpm install
+pnpm --filter @tolaria/mobile exec expo prebuild --platform android --no-install
+cd apps/mobile/android
+./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 ```
 
-## Workflow Triggers
+The unsigned release output is written to `apps/mobile/android/app/build/outputs/apk/release/app-release.apk`. For a locally signed testing build, use `apksigner` with a keystore that you control.
 
-- **Pull Request**: verso `main`
-- **Manuale**: `workflow_dispatch`
+## Workflow triggers
 
-`ci.yml` non gira più su ogni push a `main`. CircleCI è la CI su `main`. Questo workflow resta per le PR (anche da fork) e per le esecuzioni manuali.
-
-Nota: l'upload a Codecov da questo workflow gira sulle PR dello stesso repository e su `workflow_dispatch`. Le PR da fork saltano l'upload per evitare problemi di permessi OIDC. Gli upload su `main` dipendono da CircleCI e richiedono `CODECOV_TOKEN` nel context `tolaria-ci`.
-
-## Status Checks
-
-Tutti i check devono passare prima di poter fare merge.
-Se un check fallisce, vedrai il dettaglio nei logs di GitHub Actions.
+- Android APK: manual `workflow_dispatch` or tags matching `v*`.
+- Documentation: changes to the documentation workflow paths and manual dispatch, as defined in each workflow.
+- Pull-request maintenance: pull requests, as defined in `auto-update-prs.yml`.
