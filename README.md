@@ -96,6 +96,19 @@ Tolaria for iOS is currently in **beta** via TestFlight. The mobile app brings T
 
 The mobile app is still early and under active development. To join the beta, open the [public TestFlight invite](https://testflight.apple.com/join/7aPD4GAB) on your iPhone or iPad, and join the [Tolaria Discord community](https://discord.gg/tRBC2u428B) to stay updated on mobile development.
 
+### Android ARM64 APK
+
+The Android app is built from `apps/mobile` with Expo/React Native. The checked-in native project can be built locally on an Android SDK host with:
+
+```bash
+pnpm install
+pnpm --filter @tolaria/mobile exec expo prebuild --platform android --no-install
+cd apps/mobile/android
+./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+```
+
+The resulting APK is at `apps/mobile/android/app/build/outputs/apk/release/app-release.apk`. Release APKs are self-signed for testing and are not Play Store signing credentials. The [`Android APK` workflow](.github/workflows/android-apk.yml) builds only `arm64-v8a`, verifies the APK signature, uploads it as an Actions artifact, and publishes it to a GitHub Release when a `v*` tag is pushed. It can also be started manually from the Actions tab; manual runs publish a prerelease only when `publish_release` is enabled.
+
 ## Getting started
 
 When you open Tolaria for the first time you get the chance of cloning the [getting started vault](https://github.com/refactoringhq/tolaria-getting-started) — which gives you a walkthrough of the whole app.
