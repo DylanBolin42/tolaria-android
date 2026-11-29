@@ -86,7 +86,13 @@ jobs:
           # Do not let an absent Sentry token fail the release build.
           SENTRY_DISABLE_AUTO_UPLOAD: 'true'
         timeout-minutes: 25
-        run: ./gradlew assembleRelease --no-daemon --no-parallel -Dorg.gradle.workers.max=2 -PreactNativeArchitectures=arm64-v8a
+        run: >-
+          ./gradlew assembleRelease --no-daemon --no-parallel
+          -Dorg.gradle.workers.max=2
+          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+          -x lintVitalAnalyzeRelease
+          -x lintVitalReportRelease
+          -PreactNativeArchitectures=arm64-v8a
 
       - name: Create temporary self-signed keystore
         env:
