@@ -64,6 +64,19 @@ jobs:
         # tooling; ignoring them also keeps CI deterministic and non-interactive.
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+      - name: Create temporary Gradle debug keystore
+        run: |
+          # Expo's generated release config currently points at the standard
+          # debug signing config. Keep the keystore out of Git and create it
+          # only for this ephemeral CI build.
+          keytool -genkeypair -v \
+            -keystore apps/mobile/android/app/debug.keystore \
+            -storepass android \
+            -keypass android \
+            -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 3650 \
+            -dname "CN=Android Debug, O=Android, C=US"
+
       - name: Build ARM64 release APK
         working-directory: apps/mobile/android
         env:
