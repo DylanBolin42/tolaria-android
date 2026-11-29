@@ -23,6 +23,7 @@ env:
 jobs:
   build-arm64-apk:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -84,7 +85,8 @@ jobs:
           # APK distribution does not require Sentry source-map publishing.
           # Do not let an absent Sentry token fail the release build.
           SENTRY_DISABLE_AUTO_UPLOAD: 'true'
-        run: ./gradlew assembleRelease --no-daemon --no-parallel -PreactNativeArchitectures=arm64-v8a
+        timeout-minutes: 25
+        run: ./gradlew assembleRelease --no-daemon --no-parallel -Dorg.gradle.workers.max=2 -PreactNativeArchitectures=arm64-v8a
 
       - name: Create temporary self-signed keystore
         env:
